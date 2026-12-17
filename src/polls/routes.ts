@@ -1,8 +1,11 @@
+import { PollEvents } from './events.ts'
 import type { FastifyInstance } from 'fastify'
 import type { ZodTypeProvider } from 'fastify-type-provider-zod'
 import { z } from 'zod'
 import {
   pollParams,
+  identifier,
+  errorResponse,
   pollStatus,
   pollResponse,
   createPollBody,
@@ -14,7 +17,7 @@ import { createPoll, editPoll, addOptions, deletePoll } from './manage.ts'
 import { listPolls, getPoll } from './queries.ts'
 import type { Database } from '../shared/database/types.ts'
 import { castVote } from './vote.ts'
-import { identifier, errorResponse } from './contracts.ts'
+
 import { PollError } from './rules.ts'
 
 const errorStatus: Record<string, number> = {
@@ -44,6 +47,22 @@ export function registerPollRoutes(app: FastifyInstance, db: Database) {
     request.log.error({ err: error }, 'Falha interna')
     return reply.code(500).send({ code: 'INTERNAL_ERROR', message: 'Erro interno.' })
   })
+  const events = new PollEvents()
+  api.addHook('preClose', async () => events.close())
+  api.get(
+    '/polls/:id/events',
+    {
+      schema: {
+        summary: 'Acompanhar placar via SSE',
+        produces: ['text/event-stream'],
+        params: pollParams,
+        response: { 200: z.string().describe('Fluxo SSE poll.updated'), ...errors },
+      },
+    },
+    async ({ params }, reply) => {
+      await events.subscribe(db, params.id, reply)
+    },
+  )
   const detail = { params: pollParams, response: { 200: pollResponse, ...errors } }
   api.post(
     '/polls',
@@ -75,7 +94,11 @@ export function registerPollRoutes(app: FastifyInstance, db: Database) {
   api.patch(
     '/polls/:id',
     { schema: { ...detail, summary: 'Editar antes do início', body: editPollBody } },
-    ({ params, body }) => editPoll(db, params.id, body),
+    async ({ params, body }) => {
+      const poll = await editPoll(db, params.id, body)
+      events.notify(params.id)
+      return poll
+    },
   )
   api.post(
     '/polls/:id/options',
@@ -87,8 +110,11 @@ export function registerPollRoutes(app: FastifyInstance, db: Database) {
         response: { 201: pollResponse, ...errors },
       },
     },
-    async ({ params, body }, reply) =>
-      reply.code(201).send(await addOptions(db, params.id, body.options)),
+    async ({ params, body }, reply) => {
+      const poll = await addOptions(db, params.id, body.options)
+      events.notify(params.id)
+      return reply.code(201).send(poll)
+    },
   )
   api.post(
     '/polls/:id/votes',
@@ -109,8 +135,16 @@ export function registerPollRoutes(app: FastifyInstance, db: Database) {
         },
       },
     },
-    ({ params, body, headers }) =>
-      castVote(db, params.id, body.optionId, headers['idempotency-key']),
+    async ({ params, body, headers }) => {
+      const result = await castVote(
+        db,
+        params.id,
+        body.optionId,
+        headers['idempotency-key'],
+      )
+      events.notify(params.id)
+      return result
+    },
   )
   api.delete(
     '/polls/:id',
@@ -123,6 +157,7 @@ export function registerPollRoutes(app: FastifyInstance, db: Database) {
     },
     async ({ params }, reply) => {
       await deletePoll(db, params.id)
+      events.notify(params.id)
       return reply.code(204).send(null)
     },
   )
