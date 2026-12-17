@@ -18,9 +18,9 @@ jobs:
       - run: npm run lint
       - run: npm run typecheck
       - run: npm run build
-      - run: npm run test:coverage
       - run: cp .env.test.example .env.test
       - run: docker compose up -d --wait testes
-      - run: npm run test:db
+      - run: npm run test:all
+      - run: npm run test:shuffle -- --sequence.seed=17 --maxWorkers=2
       - if: always()
         run: docker compose down

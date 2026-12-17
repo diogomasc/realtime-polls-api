@@ -5,6 +5,7 @@ import { polls, options } from '../shared/database/schema.ts'
 
 const { db, app } = useTestApi()
 let baseUrl: string
+
 beforeAll(async () => {
   baseUrl = await app.listen({ port: 0, host: '127.0.0.1' })
 })
@@ -34,6 +35,7 @@ async function subscribe(pollId: string, signal: AbortSignal) {
 it('recusa assinatura de enquete ausente', async () => {
   expect((await fetch(baseUrl + '/polls/' + randomUUID() + '/events')).status).toBe(404)
 })
+
 it('atualiza dois clientes após commit, isola enquetes e encerra o canal na exclusão', async ({
   onTestFinished,
 }) => {

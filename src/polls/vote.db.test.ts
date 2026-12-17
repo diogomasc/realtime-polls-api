@@ -2,12 +2,14 @@ import { randomUUID } from 'node:crypto'
 import { expect, it } from 'vitest'
 import { useTestApi } from './api.test-helper.ts'
 import { polls, options, idempotencyKeys } from '../shared/database/schema.ts'
+
 const { app, db } = useTestApi()
 const open = {
   question: 'Votar?',
   startDate: new Date(0),
   endDate: new Date('2099-01-01'),
 }
+
 function vote(pollId: string, optionId: string, key?: string) {
   return app.inject({
     method: 'POST',
@@ -16,6 +18,7 @@ function vote(pollId: string, optionId: string, key?: string) {
     payload: { optionId },
   })
 }
+
 it.each([1, 5, 10, 50])(
   'conta uma vez cada uma das %i chaves em 50 votos concorrentes',
   async (count) => {
@@ -45,6 +48,7 @@ it.each([1, 5, 10, 50])(
     }
   },
 )
+
 it('libera a reserva após erro, isola escopos e distingue repetição de troca de opção', async () => {
   const [first, second] = await db.insert(polls).values([open, open]).returning()
   const [a, b, c] = await db
@@ -68,6 +72,7 @@ it('libera a reserva após erro, isola escopos e distingue repetição de troca 
   expect(mismatch.json().code).toBe('IDEMPOTENCY_KEY_MISMATCH')
   expect((await vote(second.id, c.id, key)).statusCode).toBe(200)
 })
+
 it('recusa chaves ausentes ou inválidas e votos fora do período', async () => {
   for (const key of [undefined, ' ', 'a'.repeat(256)]) {
     expect((await vote(randomUUID(), randomUUID(), key)).statusCode).toBe(400)

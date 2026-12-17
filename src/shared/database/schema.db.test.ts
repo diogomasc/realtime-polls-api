@@ -1,6 +1,26 @@
 import { it, expect } from 'vitest'
 import { useTestDatabase } from './test-database.test-helper.ts'
+
+import { getTableConfig } from 'drizzle-orm/pg-core'
+import { polls, options, idempotencyKeys } from './schema.ts'
+
 const db = useTestDatabase()
+
+it('confere as restrições do modelo Drizzle no schema migrado', async () => {
+  const { rows } = await db.$client.query(`
+ select conname from pg_constraint where connamespace=current_schema()::regnamespace`)
+  const names = rows.map((row) => row.conname)
+  for (const table of [polls, options, idempotencyKeys]) {
+    const config = getTableConfig(table)
+    for (const check of config.checks) {
+      expect(names).toContain(check.name)
+    }
+    for (const key of [...config.primaryKeys, ...config.foreignKeys]) {
+      expect(names).toContain(key.getName())
+    }
+  }
+})
+
 it('impede opções órfãs e votos negativos e exclui em cascata', async () => {
   const {
     rows: [poll],
@@ -18,6 +38,7 @@ it('impede opções órfãs e votos negativos e exclui em cascata', async () => 
     code: '23503',
   })
 })
+
 it('rejeita datas iguais, pergunta vazia ou nula e chaves repetidas', async () => {
   for (const values of [
     "'A',now(),now()",

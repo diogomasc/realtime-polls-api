@@ -24,6 +24,7 @@ it.each([3, 100])('cria e consulta uma enquete com %i opções', async (count) =
   expect(poll.options.every((option: { votes: number }) => option.votes === 0)).toBe(true)
   expect((await app.inject('/polls/' + poll.id)).json()).toEqual(poll)
 })
+
 it.each([
   { question: ' ' },
   { question: 'inválida\u0000' },
@@ -39,6 +40,7 @@ it.each([
 ])('rejeita criação inválida %j', async (changes) => {
   expect((await create({ ...future, ...changes })).statusCode).toBe(400)
 })
+
 it('lista e filtra os quatro estados sem misturar votos', async () => {
   expect((await app.inject('/polls')).json()).toEqual([])
   const past = new Date(0),
@@ -63,6 +65,7 @@ it('lista e filtra os quatro estados sem misturar votos', async () => {
     ])
   }
 })
+
 it('valida identificadores, filtros e recursos ausentes', async () => {
   expect((await app.inject('/polls/abc')).statusCode).toBe(400)
   expect((await app.inject('/polls?status=abc')).statusCode).toBe(400)
@@ -81,6 +84,7 @@ it('valida identificadores, filtros e recursos ausentes', async () => {
     ).statusCode,
   ).toBe(404)
 })
+
 it('substitui opções, acrescenta lotes e exclui somente a enquete indicada', async () => {
   const first = (await create(future)).json()
   const second = (await create(future)).json()
@@ -127,6 +131,7 @@ it('substitui opções, acrescenta lotes e exclui somente a enquete indicada', a
   expect((await app.inject({ method: 'DELETE', url })).statusCode).toBe(404)
   expect((await app.inject('/polls/' + second.id)).json()).toEqual(second)
 })
+
 it.each(['2001', '2099'])(
   'bloqueia edições após o início com fim em %s',
   async (year) => {
@@ -158,6 +163,7 @@ it.each(['2001', '2099'])(
     ).toBe(409)
   },
 )
+
 it('desfaz criação e substituição quando uma opção falha no banco', async ({
   onTestFinished,
 }) => {

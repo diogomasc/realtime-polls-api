@@ -6,6 +6,7 @@ if (existsSync('.env')) {
   process.loadEnvFile('.env')
 }
 const env = readEnv(process.env)
+
 export default defineConfig({
   dialect: 'postgresql',
   schema: './src/shared/database/schema.ts',

@@ -134,7 +134,7 @@ Na primeira inicialização com o volume vazio, o PostgreSQL cria o banco `enque
 npm run db:migrate
 ```
 
-O Drizzle aplica as migrações pendentes da pasta `drizzle/`. A migração inicial já está no projeto e cria a tabela `idempotency_keys`. **Pule o comando `db:generate` na primeira instalação.** Ele serve para registrar alterações futuras no esquema.
+O Drizzle aplica as migrações pendentes da pasta `drizzle/`. As migrações já incluídas criam `idempotency_keys`, `polls` e `options`. **Pule o comando `db:generate` na primeira instalação.** Ele serve para registrar alterações futuras no esquema.
 
 Para conferir as tabelas pelo terminal, execute o comando abaixo.
 
@@ -162,6 +162,33 @@ Invoke-RestMethod http://127.0.0.1:3333/ready
 Espere `ok` em `/health` e `ready` em `/ready`. Se apenas a segunda rota retornar HTTP 503, confira `docker compose ps` e a conexão em `.env`. Essa rota executa `SELECT 1`, então ela confirma a conexão, mas não verifica as tabelas.
 
 Abra o [Swagger UI](http://127.0.0.1:3333/docs/) para testar as rotas ou consulte o [OpenAPI em JSON](http://127.0.0.1:3333/docs/json).
+
+## Experimente a votação
+
+Com a API em execução, abra [request.http](request.http) no REST Client ou use o PowerShell. O exemplo cria uma enquete aberta por uma hora.
+
+```powershell
+$api = 'http://127.0.0.1:3333'
+$body = @{
+  question = 'Qual linguagem você usa mais?'
+  options = @('TypeScript', 'Go', 'Python')
+  startDate = (Get-Date).ToUniversalTime().AddMinutes(-1).ToString('o')
+  endDate = (Get-Date).ToUniversalTime().AddHours(1).ToString('o')
+} | ConvertTo-Json
+$poll = Invoke-RestMethod -Method Post -Uri "$api/polls" -ContentType 'application/json; charset=utf-8' -Body $body
+$poll.options
+"$api/polls/$($poll.id)/events"
+```
+
+Em outro terminal, execute `curl.exe -N` seguido da URL de eventos exibida. O evento `poll.updated` inclui `pollId`, `totalVotes` e as opções com seus votos. Mantenha o canal aberto e vote no primeiro terminal.
+
+```powershell
+$headers = @{ 'Idempotency-Key' = [guid]::NewGuid().ToString() }
+$vote = @{ optionId = $poll.options[0].id } | ConvertTo-Json
+Invoke-RestMethod -Method Post -Uri "$api/polls/$($poll.id)/votes" -Headers $headers -ContentType 'application/json' -Body $vote
+```
+
+Repita apenas a última linha para conferir o 409 sem novo incremento. Para um novo voto, gere outra chave. A API aceita de 1 a 255 caracteres ASCII visíveis sem espaços. Use um UUID por intenção. Em caso de timeout, mantenha a chave original e consulte o placar.
 
 ## Como começar a trabalhar nos próximos dias
 
@@ -231,11 +258,11 @@ docker compose up -d --wait testes
 npm run test:db
 ```
 
-O teste confere o banco e o usuário, aplica as migrações automaticamente e verifica a reserva de uma chave por escopo. Se a conexão na porta 5434 for recusada, confira `docker compose ps` e `docker compose logs testes`.
+A suíte verifica o banco e o usuário. Cada arquivo de persistência aplica as migrações em um schema exclusivo e o remove ao terminar. Os testes cobrem rotas, transações, concorrência com até 50 chamadas e SSE em uma porta temporária. Se a conexão na porta 5434 for recusada, confira `docker compose ps` e `docker compose logs testes`.
 
 ## Como validar antes de enviar alterações
 
-Para corrigir automaticamente as chaves dos blocos e a indentação, execute o comando abaixo.
+Para corrigir automaticamente as chaves dos blocos, a indentação e as linhas em branco entre funções e métodos, execute o comando abaixo.
 
 ```powershell
 npm run format
@@ -248,10 +275,16 @@ npm run format:check
 npm run lint
 npm run typecheck
 npm run build
-npm run test:coverage
 docker compose up -d --wait testes
-npm run test:db
+npm run test:all
+npm run test:shuffle -- --sequence.seed=17 --maxWorkers=2
 ```
+
+O comando `test:all` mede a cobertura das suítes com e sem banco. Para reproduzir outra ordem em série, use `npm run test:shuffle -- --sequence.seed=83 --maxWorkers=1`.
+
+### Verificação após implantação
+
+Execute `npm run test:smoke` somente para um destino autorizado. Defina no ambiente `SMOKE_API_URL` com a origem da API, `SMOKE_POLL_ID` com o UUID de uma enquete de controle encerrada e `SMOKE_READONLY_URL` com a conexão de um usuário restrito à leitura. Proteja essa credencial no gerenciador de segredos. A suíte verifica saúde, prontidão e igualdade das opções e votos entre HTTP e PostgreSQL em transação de leitura. Ela fica fora das demais suítes e não aplica migrações.
 
 ## Como executar a versão compilada
 
@@ -294,6 +327,6 @@ npm run db:migrate
 docker compose exec banco psql -U enquete -d enquete_api -c "\dt"
 ```
 
-Confirme que aparece `idempotency_keys` antes de executar `npm run dev`. O novo projeto Compose usa outro volume e mantém o anterior intacto. Para continuar usando esse projeto em novos terminais, defina `COMPOSE_PROJECT_NAME=enquetes-api-local` no arquivo `.env`. Apenas um banco pode ocupar a porta 5433 por vez.
+Confirme que aparecem `idempotency_keys`, `polls` e `options` antes de executar `npm run dev`. O novo projeto Compose usa outro volume e mantém o anterior intacto. Para continuar usando esse projeto em novos terminais, defina `COMPOSE_PROJECT_NAME=enquetes-api-local` no arquivo `.env`. Apenas um banco pode ocupar a porta 5433 por vez.
 
 Para voltar ao projeto original, execute `docker compose down` no projeto novo, remova a linha `COMPOSE_PROJECT_NAME` do `.env` e abra um novo terminal. O banco original ainda exigirá as credenciais anteriores.

@@ -1,9 +1,10 @@
 import Fastify from 'fastify'
 import { it, expect, vi } from 'vitest'
+import { drizzle } from 'drizzle-orm/node-postgres'
 import { registerApp } from './app.ts'
 
-import { drizzle } from 'drizzle-orm/node-postgres'
 const db = drizzle.mock()
+
 it('mantém a API viva mesmo se o banco estiver indisponível', async ({
   onTestFinished,
 }) => {
@@ -24,7 +25,9 @@ it('mantém a API viva mesmo se o banco estiver indisponível', async ({
   expect(ready.json()).toEqual({ status: 'unavailable' })
 })
 
-it('documenta os dois endpoints e sinaliza prontidão', async ({ onTestFinished }) => {
+it('documenta as rotas, a chave obrigatória e o fluxo SSE e sinaliza prontidão', async ({
+  onTestFinished,
+}) => {
   const app = Fastify()
   onTestFinished(async () => {
     await app.close()
@@ -35,7 +38,20 @@ it('documenta os dois endpoints e sinaliza prontidão', async ({ onTestFinished 
   expect(ready.json()).toEqual({ status: 'ready' })
   const spec = await app.inject('/docs/json')
   expect(spec.statusCode).toBe(200)
-  expect(Object.keys(spec.json().paths)).toEqual(
-    expect.arrayContaining(['/health', '/ready']),
+  const paths = spec.json().paths
+  expect(Object.keys(paths)).toEqual(
+    expect.arrayContaining([
+      '/health',
+      '/ready',
+      '/polls',
+      '/polls/{id}',
+      '/polls/{id}/options',
+    ]),
+  )
+  expect(paths['/polls/{id}/votes'].post.parameters).toContainEqual(
+    expect.objectContaining({ name: 'idempotency-key', in: 'header', required: true }),
+  )
+  expect(paths['/polls/{id}/events'].get.responses[200].content).toHaveProperty(
+    'text/event-stream',
   )
 })

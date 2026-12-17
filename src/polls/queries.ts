@@ -9,10 +9,10 @@ export async function listPolls(
   filter: { id?: string; status?: Poll['status'] } = {},
 ) {
   const status = sql<Poll['status']>`case
- when statement_timestamp() < ${polls.startDate} then 'NOT_STARTED'
- when statement_timestamp() >= ${polls.endDate} then 'FINISHED'
- when max(${options.votes}) > 0 then 'IN_PROGRESS'
- else 'STARTED' end`
+    when statement_timestamp() < ${polls.startDate} then 'NOT_STARTED'
+    when statement_timestamp() >= ${polls.endDate} then 'FINISHED'
+    when max(${options.votes}) > 0 then 'IN_PROGRESS'
+    else 'STARTED' end`
   const results = await db
     .select({
       id: polls.id,
@@ -20,9 +20,10 @@ export async function listPolls(
       startDate: polls.startDate,
       endDate: polls.endDate,
       status,
-      options: sql<
-        Poll['options']
-      >`json_agg(json_build_object('id',${options.id},'text',${options.text},'votes',${options.votes}) order by ${options.id})`,
+      options: sql<Poll['options']>`json_agg(
+        json_build_object('id', ${options.id}, 'text', ${options.text}, 'votes', ${options.votes})
+        order by ${options.id}
+      )`,
     })
     .from(polls)
     .innerJoin(options, eq(options.pollId, polls.id))

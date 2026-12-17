@@ -1,0 +1,32 @@
+@base = http://127.0.0.1:3333
+
+### Criar uma enquete aberta
+# @name createPoll
+POST {{base}}/polls
+Content-Type: application/json
+
+{
+  "question": "Qual linguagem você usa mais?",
+  "startDate": "2020-01-01T00:00:00Z",
+  "endDate": "2099-01-01T00:00:00Z",
+  "options": ["TypeScript", "Go", "Python"]
+}
+
+### Consultar
+@pollId = {{createPoll.response.body.$.id}}
+@optionId = {{createPoll.response.body.$.options[0].id}}
+GET {{base}}/polls/{{pollId}}
+
+### Votar e repetir para verificar o conflito 409
+POST {{base}}/polls/{{pollId}}/votes
+Content-Type: application/json
+Idempotency-Key: voto-exemplo-1
+
+{"optionId":"{{optionId}}"}
+
+### Listar em andamento
+GET {{base}}/polls?status=IN_PROGRESS
+
+### Acompanhar o placar
+GET {{base}}/polls/{{pollId}}/events
+Accept: text/event-stream

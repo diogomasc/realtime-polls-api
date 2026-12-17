@@ -17,7 +17,6 @@ import { createPoll, editPoll, addOptions, deletePoll } from './manage.ts'
 import { listPolls, getPoll } from './queries.ts'
 import type { Database } from '../shared/database/types.ts'
 import { castVote } from './vote.ts'
-
 import { PollError } from './rules.ts'
 
 const errorStatus: Record<string, number> = {
@@ -27,9 +26,8 @@ const errorStatus: Record<string, number> = {
   IDEMPOTENCY_KEY_MISMATCH: 422,
 }
 
-export function registerPollRoutes(app: FastifyInstance, db: Database) {
-  const api = app.withTypeProvider<ZodTypeProvider>()
-  api.setErrorHandler((error, request, reply) => {
+function registerErrorHandler(app: FastifyInstance) {
+  app.setErrorHandler((error, request, reply) => {
     if (error instanceof PollError) {
       const status = errorStatus[error.code] ?? 409
       return reply.code(status).send({ code: error.code, message: error.message })
@@ -47,6 +45,11 @@ export function registerPollRoutes(app: FastifyInstance, db: Database) {
     request.log.error({ err: error }, 'Falha interna')
     return reply.code(500).send({ code: 'INTERNAL_ERROR', message: 'Erro interno.' })
   })
+}
+
+export function registerPollRoutes(app: FastifyInstance, db: Database) {
+  registerErrorHandler(app)
+  const api = app.withTypeProvider<ZodTypeProvider>()
   const events = new PollEvents()
   api.addHook('preClose', async () => events.close())
   api.get(
