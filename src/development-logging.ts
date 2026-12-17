@@ -30,7 +30,7 @@ export const developmentLogging = {
       target: 'pino-pretty',
       options: {
         colorize: Boolean(process.stdout.isTTY),
-        translateTime: 'SYS:HH:MM:ss.l',
+        translateTime: 'HH:MM:ss Z',
         singleLine: true,
         ignore: 'pid,hostname,reqId',
         messageFormat: '{if reqId}[{reqId}] {end}{msg}',
