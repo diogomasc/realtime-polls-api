@@ -12,6 +12,7 @@ async function insertOptions(tx: Transaction, pollId: string, texts: string[]) {
     await tx.insert(options).values(batch.map((text) => ({ pollId, text })))
   }
 }
+
 export function createPoll(db: Database, input: PollInput) {
   const startDate = new Date(input.startDate)
   const endDate = new Date(input.endDate)
@@ -25,6 +26,7 @@ export function createPoll(db: Database, input: PollInput) {
     return getPoll(tx, poll.id)
   })
 }
+
 export function editPoll(db: Database, id: string, changes: Partial<PollInput>) {
   return db.transaction(async (tx) => {
     const poll = await lockPoll(tx, id)
@@ -43,6 +45,7 @@ export function editPoll(db: Database, id: string, changes: Partial<PollInput>) 
     return getPoll(tx, id)
   })
 }
+
 export function addOptions(db: Database, id: string, texts: string[]) {
   return db.transaction(async (tx) => {
     const poll = await lockPoll(tx, id)
@@ -51,6 +54,7 @@ export function addOptions(db: Database, id: string, texts: string[]) {
     return getPoll(tx, id)
   })
 }
+
 export async function deletePoll(db: Database, id: string) {
   const [deleted] = await db
     .delete(polls)

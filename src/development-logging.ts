@@ -3,6 +3,7 @@ import { LogController, type FastifyReply, type FastifyRequest } from 'fastify'
 class DevelopmentLogController extends LogController {
   // O resumo final já inclui a rota e o status, inclusive para respostas 404.
   override incomingRequest() {}
+
   override routeNotFound() {}
 
   override requestCompleted(

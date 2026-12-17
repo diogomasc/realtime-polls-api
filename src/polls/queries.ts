@@ -36,6 +36,7 @@ export async function listPolls(
     endDate: row.endDate.toISOString(),
   }))
 }
+
 export async function getPoll(db: Database, id: string) {
   const [poll] = await listPolls(db, { id })
   if (!poll) {
@@ -43,6 +44,7 @@ export async function getPoll(db: Database, id: string) {
   }
   return poll
 }
+
 export async function lockPoll(tx: Transaction, id: string) {
   const [poll] = await tx.select().from(polls).where(eq(polls.id, id)).for('update')
   if (!poll) {

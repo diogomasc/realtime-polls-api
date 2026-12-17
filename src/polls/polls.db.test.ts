@@ -26,6 +26,7 @@ it.each([3, 100])('cria e consulta uma enquete com %i opções', async (count) =
 })
 it.each([
   { question: ' ' },
+  { question: 'inválida\u0000' },
   { question: undefined },
   { startDate: undefined },
   { endDate: undefined },
@@ -94,6 +95,17 @@ it('substitui opções, acrescenta lotes e exclui somente a enquete indicada', a
   ]) {
     expect((await patch(invalid)).statusCode).toBe(400)
   }
+  const rescheduled = await patch({ startDate: '2099-01-02T03:00:00+03:00' })
+  expect(rescheduled.json().startDate).toBe('2099-01-02T00:00:00.000Z')
+  expect(
+    (
+      await app.inject({
+        method: 'POST',
+        url: url + '/options',
+        payload: { options: [' '] },
+      })
+    ).statusCode,
+  ).toBe(400)
   const updated = await patch({ question: 'Outra?', options: ['D', 'E', 'F'] })
   expect(updated.json()).toMatchObject({
     question: 'Outra?',
@@ -146,9 +158,17 @@ it.each(['2001', '2099'])(
     ).toBe(409)
   },
 )
-it('desfaz criação e substituição quando uma opção falha no banco', async () => {
+it('desfaz criação e substituição quando uma opção falha no banco', async ({
+  onTestFinished,
+}) => {
   const poll = (await create(future)).json()
-  const invalid = { ...future, question: 'Outra?', options: ['A', 'B', 'C\u0000'] }
+  await db.$client.query(
+    "alter table options add constraint simulate_failure check (text <> 'X')",
+  )
+  onTestFinished(async () => {
+    await db.$client.query('alter table options drop constraint simulate_failure')
+  })
+  const invalid = { ...future, question: 'Outra?', options: ['A', 'B', 'X'] }
   expect((await create(invalid)).statusCode).toBe(500)
   expect(
     (await app.inject({ method: 'PATCH', url: '/polls/' + poll.id, payload: invalid }))

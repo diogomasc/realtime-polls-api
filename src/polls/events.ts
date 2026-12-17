@@ -26,6 +26,7 @@ export class PollEvents {
   notify(pollId: string) {
     this.channels.emit(pollId)
   }
+
   close() {
     this.channels.emit('shutdown')
   }
@@ -46,6 +47,7 @@ export class PollEvents {
         })
       }
     }
+
     async function flush() {
       reading = true
       do {
@@ -72,6 +74,7 @@ export class PollEvents {
       } while (pending && !stream.writableNeedDrain)
       reading = false
     }
+
     const finish = () => stream.end()
     const cleanup = () => {
       this.channels.off(pollId, refresh)
