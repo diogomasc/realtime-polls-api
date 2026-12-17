@@ -1,6 +1,46 @@
-import { pgTable, primaryKey, timestamp, varchar } from 'drizzle-orm/pg-core'
+import { sql } from 'drizzle-orm'
+import {
+  pgTable,
+  primaryKey,
+  timestamp,
+  varchar,
+  uuid,
+  integer,
+  index,
+  check,
+} from 'drizzle-orm/pg-core'
 
-// A reserva e o voto deverão compartilhar a mesma transação.
+export const polls = pgTable(
+  'polls',
+  {
+    id: uuid().defaultRandom().primaryKey(),
+    question: varchar().notNull(),
+    startDate: timestamp('start_date', { withTimezone: true }).notNull(),
+    endDate: timestamp('end_date', { withTimezone: true }).notNull(),
+  },
+  (table) => [
+    check('valid_period', sql`${table.startDate} < ${table.endDate}`),
+    check('nonempty_question', sql`length(trim(${table.question})) > 0`),
+  ],
+)
+
+export const options = pgTable(
+  'options',
+  {
+    id: uuid().defaultRandom().primaryKey(),
+    pollId: uuid('poll_id')
+      .notNull()
+      .references(() => polls.id, { onDelete: 'cascade' }),
+    text: varchar().notNull(),
+    votes: integer().notNull().default(0),
+  },
+  (table) => [
+    index('options_poll_idx').on(table.pollId),
+    check('nonnegative_votes', sql`${table.votes} >= 0`),
+    check('nonempty_text', sql`length(trim(${table.text})) > 0`),
+  ],
+)
+
 export const idempotencyKeys = pgTable(
   'idempotency_keys',
   {

@@ -1,52 +1,37 @@
-import { eq } from 'drizzle-orm'
 import { it, expect } from 'vitest'
-import { drizzle } from 'drizzle-orm/node-postgres'
-import { migrate } from 'drizzle-orm/node-postgres/migrator'
-import { Pool } from 'pg'
-import { randomUUID } from 'node:crypto'
-import { readEnv } from '../../env.ts'
-import { idempotencyKeys } from './schema.ts'
-
-it('reserva uma chave uma vez por escopo no PostgreSQL de testes', async () => {
-  if (process.env.NODE_ENV !== 'test') {
-    throw new Error('Exige ambiente de testes')
-  }
-  const env = readEnv(process.env)
-  const pool = new Pool({
-    connectionString: env.DATABASE_URL,
-    connectionTimeoutMillis: 2000,
+import { useTestDatabase } from './test-database.test-helper.ts'
+const db = useTestDatabase()
+it('impede opções órfãs e votos negativos e exclui em cascata', async () => {
+  const {
+    rows: [poll],
+  } = await db.$client.query(
+    "insert into polls(question,start_date,end_date) values ('Pergunta',now(),now()+interval '1 day') returning id",
+  )
+  const insert = "insert into options(poll_id,text,votes) values ($1,'A',$2)"
+  await expect(db.$client.query(insert, [poll.id, -1])).rejects.toMatchObject({
+    code: '23514',
   })
-  try {
-    const db = drizzle(pool)
-    const { rows } = await pool.query(
-      'select current_database() as name, current_user as role',
-    )
-    expect(rows[0]).toEqual({ name: 'enquete_api_test', role: 'enquete_test' })
-    await migrate(db, { migrationsFolder: './drizzle' })
-    const key = randomUUID()
-    const row = { scope: 'polls:vote:a', key, requestHash: 'a'.repeat(64) }
-    await db.transaction(async (tx) => {
-      const first = await tx
-        .insert(idempotencyKeys)
-        .values(row)
-        .onConflictDoNothing()
-        .returning()
-      const repeated = await tx
-        .insert(idempotencyKeys)
-        .values(row)
-        .onConflictDoNothing()
-        .returning()
-      const other = await tx
-        .insert(idempotencyKeys)
-        .values({ ...row, scope: 'polls:vote:b' })
-        .onConflictDoNothing()
-        .returning()
-      expect(first).toHaveLength(1)
-      expect(repeated).toHaveLength(0)
-      expect(other).toHaveLength(1)
-      await tx.delete(idempotencyKeys).where(eq(idempotencyKeys.key, key))
-    })
-  } finally {
-    await pool.end()
+  await db.$client.query(insert, [poll.id, 0])
+  await db.$client.query('delete from polls')
+  expect((await db.$client.query('select * from options')).rows).toHaveLength(0)
+  await expect(db.$client.query(insert, [poll.id, 0])).rejects.toMatchObject({
+    code: '23503',
+  })
+})
+it('rejeita datas iguais, pergunta vazia ou nula e chaves repetidas', async () => {
+  for (const values of [
+    "'A',now(),now()",
+    "' ',now(),now()+interval '1 day'",
+    "null,now(),now()+interval '1 day'",
+  ]) {
+    await expect(
+      db.$client.query(
+        'insert into polls(question,start_date,end_date) values (' + values + ')',
+      ),
+    ).rejects.toMatchObject({ code: values.startsWith('null') ? '23502' : '23514' })
   }
+  const insert =
+    "insert into idempotency_keys(scope,key,request_hash) values ('a','k','h')"
+  await db.$client.query(insert)
+  await expect(db.$client.query(insert)).rejects.toMatchObject({ code: '23505' })
 })
