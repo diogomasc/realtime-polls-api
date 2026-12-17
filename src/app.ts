@@ -9,9 +9,15 @@ import {
 } from 'fastify-type-provider-zod'
 import { z } from 'zod'
 
-type Dependencies = { checkDatabase: () => Promise<void> }
+import { registerPollRoutes } from './polls/routes.ts'
+import type { Database } from './polls/queries.ts'
 
-export async function registerApp(app: FastifyInstance, { checkDatabase }: Dependencies) {
+type Dependencies = { db: Database; checkDatabase: () => Promise<void> }
+
+export async function registerApp(
+  app: FastifyInstance,
+  { db, checkDatabase }: Dependencies,
+) {
   app.setValidatorCompiler(validatorCompiler)
   app.setSerializerCompiler(serializerCompiler)
   await app.register(swagger, {
@@ -20,6 +26,7 @@ export async function registerApp(app: FastifyInstance, { checkDatabase }: Depen
   })
   await app.register(swaggerUi, { routePrefix: '/docs' })
 
+  registerPollRoutes(app, db)
   const api = app.withTypeProvider<ZodTypeProvider>()
   api.get(
     '/health',

@@ -1,0 +1,101 @@
+import type { FastifyInstance } from 'fastify'
+import type { ZodTypeProvider } from 'fastify-type-provider-zod'
+import { z } from 'zod'
+import {
+  pollParams,
+  pollStatus,
+  pollResponse,
+  createPollBody,
+  editPollBody,
+  additionalOptions,
+  errors,
+} from './contracts.ts'
+import { createPoll, editPoll, addOptions, deletePoll } from './manage.ts'
+import { listPolls, getPoll, type Database } from './queries.ts'
+import { PollError } from './rules.ts'
+
+export function registerPollRoutes(app: FastifyInstance, db: Database) {
+  const api = app.withTypeProvider<ZodTypeProvider>()
+  api.setErrorHandler((error, request, reply) => {
+    if (error instanceof PollError) {
+      const status = error.code.endsWith('_NOT_FOUND')
+        ? 404
+        : error.code === 'INVALID_POLL_PERIOD'
+          ? 400
+          : 409
+      return reply.code(status).send({ code: error.code, message: error.message })
+    }
+    if (
+      error instanceof Error &&
+      'statusCode' in error &&
+      typeof error.statusCode === 'number' &&
+      error.statusCode < 500
+    ) {
+      return reply
+        .code(error.statusCode)
+        .send({ code: 'INVALID_REQUEST', message: 'Verifique os dados da requisição.' })
+    }
+    request.log.error({ err: error }, 'Falha interna')
+    return reply.code(500).send({ code: 'INTERNAL_ERROR', message: 'Erro interno.' })
+  })
+  const detail = { params: pollParams, response: { 200: pollResponse, ...errors } }
+  api.post(
+    '/polls',
+    {
+      schema: {
+        summary: 'Criar enquete',
+        body: createPollBody,
+        response: { 201: pollResponse, ...errors },
+      },
+    },
+    async ({ body }, reply) => reply.code(201).send(await createPoll(db, body)),
+  )
+  api.get(
+    '/polls',
+    {
+      schema: {
+        summary: 'Listar enquetes',
+        querystring: z.strictObject({ status: pollStatus.optional() }),
+        response: { 200: z.array(pollResponse), ...errors },
+      },
+    },
+    ({ query }) => listPolls(db, query),
+  )
+  api.get(
+    '/polls/:id',
+    { schema: { ...detail, summary: 'Consultar enquete' } },
+    ({ params }) => getPoll(db, params.id),
+  )
+  api.patch(
+    '/polls/:id',
+    { schema: { ...detail, summary: 'Editar antes do início', body: editPollBody } },
+    ({ params, body }) => editPoll(db, params.id, body),
+  )
+  api.post(
+    '/polls/:id/options',
+    {
+      schema: {
+        summary: 'Adicionar opções',
+        params: pollParams,
+        body: additionalOptions,
+        response: { 201: pollResponse, ...errors },
+      },
+    },
+    async ({ params, body }, reply) =>
+      reply.code(201).send(await addOptions(db, params.id, body.options)),
+  )
+  api.delete(
+    '/polls/:id',
+    {
+      schema: {
+        summary: 'Excluir enquete',
+        params: pollParams,
+        response: { 204: z.null(), ...errors },
+      },
+    },
+    async ({ params }, reply) => {
+      await deletePoll(db, params.id)
+      return reply.code(204).send(null)
+    },
+  )
+}

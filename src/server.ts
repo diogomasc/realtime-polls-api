@@ -23,6 +23,7 @@ app.addHook('onClose', async () => {
 
 try {
   await registerApp(app, {
+    db,
     async checkDatabase() {
       await db.execute(sql`select 1`)
     },
