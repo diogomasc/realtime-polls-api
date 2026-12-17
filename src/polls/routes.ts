@@ -11,18 +11,24 @@ import {
   errors,
 } from './contracts.ts'
 import { createPoll, editPoll, addOptions, deletePoll } from './manage.ts'
-import { listPolls, getPoll, type Database } from './queries.ts'
+import { listPolls, getPoll } from './queries.ts'
+import type { Database } from '../shared/database/types.ts'
+import { castVote } from './vote.ts'
+import { identifier, errorResponse } from './contracts.ts'
 import { PollError } from './rules.ts'
+
+const errorStatus: Record<string, number> = {
+  POLL_NOT_FOUND: 404,
+  OPTION_NOT_FOUND: 404,
+  INVALID_POLL_PERIOD: 400,
+  IDEMPOTENCY_KEY_MISMATCH: 422,
+}
 
 export function registerPollRoutes(app: FastifyInstance, db: Database) {
   const api = app.withTypeProvider<ZodTypeProvider>()
   api.setErrorHandler((error, request, reply) => {
     if (error instanceof PollError) {
-      const status = error.code.endsWith('_NOT_FOUND')
-        ? 404
-        : error.code === 'INVALID_POLL_PERIOD'
-          ? 400
-          : 409
+      const status = errorStatus[error.code] ?? 409
       return reply.code(status).send({ code: error.code, message: error.message })
     }
     if (
@@ -83,6 +89,28 @@ export function registerPollRoutes(app: FastifyInstance, db: Database) {
     },
     async ({ params, body }, reply) =>
       reply.code(201).send(await addOptions(db, params.id, body.options)),
+  )
+  api.post(
+    '/polls/:id/votes',
+    {
+      schema: {
+        summary: 'Votar uma vez por chave e enquete',
+        params: pollParams,
+        headers: z.object({ 'idempotency-key': z.string().regex(/^[!-~]{1,255}$/) }),
+        body: z.strictObject({ optionId: identifier }),
+        response: {
+          200: z.object({
+            pollId: z.uuid(),
+            optionId: z.uuid(),
+            votes: z.int().positive(),
+          }),
+          ...errors,
+          422: errorResponse,
+        },
+      },
+    },
+    ({ params, body, headers }) =>
+      castVote(db, params.id, body.optionId, headers['idempotency-key']),
   )
   api.delete(
     '/polls/:id',

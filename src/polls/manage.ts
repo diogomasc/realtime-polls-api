@@ -1,7 +1,8 @@
 import { eq } from 'drizzle-orm'
 import { polls, options } from '../shared/database/schema.ts'
 import type { PollInput } from './contracts.ts'
-import { getPoll, lockPoll, type Database, type Transaction } from './queries.ts'
+import { getPoll, lockPoll } from './queries.ts'
+import type { Database, Transaction } from '../shared/database/types.ts'
 import { requireEditable, validatePeriod, pollNotFound } from './rules.ts'
 
 async function insertOptions(tx: Transaction, pollId: string, texts: string[]) {

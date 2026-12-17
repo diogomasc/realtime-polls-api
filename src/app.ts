@@ -10,7 +10,7 @@ import {
 import { z } from 'zod'
 
 import { registerPollRoutes } from './polls/routes.ts'
-import type { Database } from './polls/queries.ts'
+import type { Database } from './shared/database/types.ts'
 
 type Dependencies = { db: Database; checkDatabase: () => Promise<void> }
 

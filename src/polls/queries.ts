@@ -1,11 +1,8 @@
 import { eq, sql } from 'drizzle-orm'
-import type { NodePgDatabase } from 'drizzle-orm/node-postgres'
+import type { Database, Transaction } from '../shared/database/types.ts'
 import { polls, options } from '../shared/database/schema.ts'
 import type { Poll } from './contracts.ts'
 import { pollNotFound } from './rules.ts'
-
-export type Database = NodePgDatabase
-export type Transaction = Parameters<Parameters<Database['transaction']>[0]>[0]
 
 export async function listPolls(
   db: Database,
