@@ -1,0 +1,33 @@
+x-postgres: &postgres
+  image: postgres:18
+  healthcheck:
+    test:
+      - CMD-SHELL
+      - >-
+        PGPASSWORD="$$POSTGRES_PASSWORD" psql -h 127.0.0.1
+        -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" -X -w -c 'SELECT 1' > /dev/null
+    interval: 2s
+    timeout: 3s
+    retries: 20
+
+services:
+  banco:
+    <<: *postgres
+    environment:
+      POSTGRES_USER: enquete
+      POSTGRES_PASSWORD: dev_local
+      POSTGRES_DB: enquete_api
+    ports: ['127.0.0.1:5433:5432']
+    volumes: ['dados:/var/lib/postgresql']
+
+  testes:
+    <<: *postgres
+    environment:
+      POSTGRES_USER: enquete_test
+      POSTGRES_PASSWORD: test_local
+      POSTGRES_DB: enquete_api_test
+    ports: ['127.0.0.1:5434:5432']
+    tmpfs: ['/var/lib/postgresql']
+
+volumes:
+  dados:
