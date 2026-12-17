@@ -1,14 +1,10 @@
 import { randomUUID } from 'node:crypto'
 import { expect, it } from 'vitest'
-import { useTestApi } from './api.test-helper.ts'
-import { polls, options, idempotencyKeys } from '../shared/database/schema.ts'
+import { useTestApi } from '../../tests/use-test-api.ts'
+import { makePoll } from '../../tests/factories/make-poll.ts'
+import { idempotencyKeys } from '../../shared/database/schema.ts'
 
 const { app, db } = useTestApi()
-const open = {
-  question: 'Votar?',
-  startDate: new Date(0),
-  endDate: new Date('2099-01-01'),
-}
 
 function vote(pollId: string, optionId: string, key?: string) {
   return app.inject({
@@ -22,11 +18,8 @@ function vote(pollId: string, optionId: string, key?: string) {
 it.each([1, 5, 10, 50])(
   'conta uma vez cada uma das %i chaves em 50 votos concorrentes',
   async (count) => {
-    const [poll] = await db.insert(polls).values(open).returning()
-    const [first] = await db
-      .insert(options)
-      .values(['A', 'B', 'C'].map((text) => ({ pollId: poll.id, text })))
-      .returning()
+    const poll = await makePoll(db, 'STARTED')
+    const [first] = poll.options
     const responses = await Promise.all(
       Array.from({ length: 50 }, (_, index) =>
         vote(poll.id, first.id, 'key-' + (index % count)),
@@ -50,42 +43,31 @@ it.each([1, 5, 10, 50])(
 )
 
 it('libera a reserva após erro, isola escopos e distingue repetição de troca de opção', async () => {
-  const [first, second] = await db.insert(polls).values([open, open]).returning()
-  const [a, b, c] = await db
-    .insert(options)
-    .values([
-      { pollId: first.id, text: 'A' },
-      { pollId: first.id, text: 'B' },
-      { pollId: second.id, text: 'C' },
-    ])
-    .returning()
+  const first = await makePoll(db, 'STARTED')
+  const second = await makePoll(db, 'STARTED')
+  const [firstOption, alternative] = first.options
+  const [otherOption] = second.options
   const key = randomUUID()
-  expect((await vote(randomUUID(), a.id, key)).statusCode).toBe(404)
-  expect((await vote(first.id, c.id, key)).statusCode).toBe(404)
+  expect((await vote(randomUUID(), firstOption.id, key)).statusCode).toBe(404)
+  expect((await vote(first.id, otherOption.id, key)).statusCode).toBe(404)
   expect(await db.select().from(idempotencyKeys)).toHaveLength(0)
-  expect((await vote(first.id, a.id, key)).statusCode).toBe(200)
-  expect((await vote(first.id.toUpperCase(), a.id.toUpperCase(), key)).statusCode).toBe(
-    409,
-  )
-  const mismatch = await vote(first.id, b.id, key)
+  expect((await vote(first.id, firstOption.id, key)).statusCode).toBe(200)
+  expect(
+    (await vote(first.id.toUpperCase(), firstOption.id.toUpperCase(), key)).statusCode,
+  ).toBe(409)
+  const mismatch = await vote(first.id, alternative.id, key)
   expect(mismatch.statusCode).toBe(422)
   expect(mismatch.json().code).toBe('IDEMPOTENCY_KEY_MISMATCH')
-  expect((await vote(second.id, c.id, key)).statusCode).toBe(200)
+  expect((await vote(second.id, otherOption.id, key)).statusCode).toBe(200)
 })
 
 it('recusa chaves ausentes ou inválidas e votos fora do período', async () => {
   for (const key of [undefined, ' ', 'a'.repeat(256)]) {
     expect((await vote(randomUUID(), randomUUID(), key)).statusCode).toBe(400)
   }
-  const closed = await db
-    .insert(polls)
-    .values([
-      { ...open, endDate: new Date(1) },
-      { ...open, startDate: new Date('2098-01-01') },
-    ])
-    .returning()
-  for (const poll of closed) {
-    expect((await vote(poll.id, randomUUID(), 'abc')).statusCode).toBe(409)
+  for (const status of ['FINISHED', 'NOT_STARTED'] as const) {
+    const poll = await makePoll(db, status)
+    expect((await vote(poll.id, poll.options[0].id, 'abc')).statusCode).toBe(409)
   }
   expect(await db.select().from(idempotencyKeys)).toHaveLength(0)
 })

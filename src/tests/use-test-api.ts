@@ -1,7 +1,7 @@
 import Fastify from 'fastify'
 import { beforeAll, afterAll } from 'vitest'
 import { registerApp } from '../app.ts'
-import { useTestDatabase } from '../shared/database/test-database.test-helper.ts'
+import { useTestDatabase } from './use-test-database.ts'
 
 export function useTestApi() {
   const db = useTestDatabase()

@@ -1,14 +1,14 @@
 # Suítes de testes
 
-[Voltar à API](README.md) · [Configuração sem banco](vitest.config.ts) · [Integração](vitest.db.config.ts) · [Smoke test](vitest.smoke.config.ts) · [CI](.github/workflows/ci.yml)
+[Voltar à API](README.md) · [Configuração sem banco](vitest.config.ts) · [Integração](vitest.db.config.ts) · [Suíte completa](vitest.all.config.ts) · [Smoke test](vitest.smoke.config.ts) · [CI](.github/workflows/ci.yml)
 
-O Vitest executa **55 testes locais** em dez arquivos. O smoke test é independente e exige uma API em execução.
+O Vitest executa **69 testes locais** em 15 arquivos. O smoke test é independente e exige uma API em execução.
 
 | Suíte                          | Testes | Dependência                 | Comando              |
 | ------------------------------ | -----: | --------------------------- | -------------------- |
 | Ambiente, HTTP, logs e regras  |     23 | Node.js 24                  | `npm test`           |
-| Integração, concorrência e SSE |     32 | PostgreSQL de testes        | `npm run test:db`    |
-| Cobertura local completa       |     55 | PostgreSQL de testes        | `npm run test:all`   |
+| Integração, concorrência e SSE |     46 | PostgreSQL de testes        | `npm run test:db`    |
+| Cobertura local completa       |     69 | PostgreSQL de testes        | `npm run test:all`   |
 | Verificação após implantação   |      1 | API e credencial de leitura | `npm run test:smoke` |
 
 ## Execução
@@ -38,13 +38,25 @@ npm run test:all
 
 A suíte usa `TEST_DATABASE_URL` em `.env.test` e valida o destino `127.0.0.1:5434/enquete_api_test` e o usuário `enquete_test`. Os testes de persistência criam um schema por arquivo, aplicam migrações, limpam as tabelas entre casos e removem o schema ao final. Os testes HTTP usam `app.inject()` ou uma porta temporária. Não é preciso iniciar a API nem migrar o banco de desenvolvimento.
 
+### Organização dos testes
+
+Cada rota tem um arquivo de mesmo nome com o sufixo `.test.ts` em [src/polls/routes](src/polls/routes). O Vitest inclui esses arquivos e os testes `.db.test.ts` na suíte com PostgreSQL. O teste do Swagger fica em [src/tests](src/tests) porque percorre várias rotas.
+
+| Recurso                                                 | Uso                                                                                                      |
+| ------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| [useTestApi](src/tests/use-test-api.ts)                 | Registra a API e fornece o banco isolado do arquivo.                                                     |
+| [makePollInput](src/tests/factories/make-poll-input.ts) | Monta um corpo de criação com campos opcionais para sobrescrever, sem consultar o banco.                 |
+| [makePoll](src/tests/factories/make-poll.ts)            | Insere uma enquete com três opções via Drizzle. Aceita os quatro estados e usa `NOT_STARTED` por padrão. |
+
+Por exemplo, `await makePoll(db, 'STARTED')` prepara uma enquete aberta sem chamar `POST /polls`. Use o comando de cada seção para executar uma rota isoladamente.
+
 ### Ordem aleatória e filtros
 
 ```powershell
 npm run test:shuffle -- --sequence.seed=17 --maxWorkers=2
 npm run test:shuffle -- --sequence.seed=83 --maxWorkers=1
 npm test -- src/env.test.ts -t "recusa porta"
-npx vitest run --config vitest.db.config.ts src/polls/vote.db.test.ts -t "50 votos concorrentes"
+npm run test:db -- src/polls/routes/vote.test.ts -t "50 votos concorrentes"
 ```
 
 A primeira execução reproduz a ordem do CI. A segunda executa os arquivos em série. O filtro `-t` usa o nome do teste. Para encerrar só o banco temporário, execute `docker compose stop testes`.
@@ -111,7 +123,7 @@ Cada ID identifica um teste do Vitest, incluindo cada entrada de `it.each`. Sufi
 
 ### Servidor HTTP
 
-[src/server.db.test.ts](src/server.db.test.ts) · `npx vitest run --config vitest.db.config.ts src/server.db.test.ts`
+[src/server.db.test.ts](src/server.db.test.ts) · `npm run test:db -- src/server.db.test.ts`
 
 | ID    | Funcionalidade | Cenário          | Tipo     | Descrição                                  | Resultado esperado                 |
 | ----- | -------------- | ---------------- | -------- | ------------------------------------------ | ---------------------------------- |
@@ -119,7 +131,7 @@ Cada ID identifica um teste do Vitest, incluindo cada entrada de `it.each`. Sufi
 
 ### Integridade do banco
 
-[src/shared/database/schema.db.test.ts](src/shared/database/schema.db.test.ts) · `npx vitest run --config vitest.db.config.ts src/shared/database/schema.db.test.ts`
+[src/shared/database/schema.db.test.ts](src/shared/database/schema.db.test.ts) · `npm run test:db -- src/shared/database/schema.db.test.ts`
 
 | ID    | Funcionalidade | Cenário         | Tipo     | Descrição                                                 | Resultado esperado                         |
 | ----- | -------------- | --------------- | -------- | --------------------------------------------------------- | ------------------------------------------ |
@@ -132,44 +144,85 @@ Cada ID identifica um teste do Vitest, incluindo cada entrada de `it.each`. Sufi
 | DB03c | Pergunta       | Valor nulo      | Negativo | Inserir `NULL`                                            | SQLSTATE `23502`                           |
 | DB03d | Reserva        | Chave duplicada | Negativo | Repetir escopo e chave                                    | SQLSTATE `23505`                           |
 
-### Enquetes e opções
+### Criação de enquetes
 
-[src/polls/polls.db.test.ts](src/polls/polls.db.test.ts) · `npx vitest run --config vitest.db.config.ts src/polls/polls.db.test.ts`
+[src/polls/routes/create-poll.test.ts](src/polls/routes/create-poll.test.ts) · `npm run test:db -- src/polls/routes/create-poll.test.ts`
 
-| ID     | Funcionalidade | Cenário                    | Tipo     | Descrição                                                           | Resultado esperado                                          |
-| ------ | -------------- | -------------------------- | -------- | ------------------------------------------------------------------- | ----------------------------------------------------------- |
-| ENQ01  | Criação        | Três opções                | Positivo | Criar e consultar pelo ID                                           | 201, `NOT_STARTED`, três opções zeradas e consulta idêntica |
-| ENQ02  | Criação        | Cem opções                 | Positivo | Criar e consultar um lote grande                                    | 201, `NOT_STARTED`, cem opções zeradas e consulta idêntica  |
-| ENQ03  | Pergunta       | Em branco                  | Negativo | Enviar só espaço                                                    | 400                                                         |
-| ENQ04  | Pergunta       | Caractere nulo             | Negativo | Incluir `U+0000` no texto                                           | 400                                                         |
-| ENQ05  | Pergunta       | Ausente                    | Negativo | Omitir `question`                                                   | 400                                                         |
-| ENQ06  | Período        | Sem início                 | Negativo | Omitir `startDate`                                                  | 400                                                         |
-| ENQ07  | Período        | Sem término                | Negativo | Omitir `endDate`                                                    | 400                                                         |
-| ENQ08  | Período        | Duração zero               | Negativo | Igualar início e fim                                                | 400                                                         |
-| ENQ09  | Período        | Datas invertidas           | Negativo | Antecipar o fim para antes do início                                | 400                                                         |
-| ENQ10  | Opções         | Abaixo do mínimo           | Negativo | Enviar duas opções                                                  | 400                                                         |
-| ENQ11  | Opções         | Texto vazio                | Negativo | Enviar terceira opção em branco                                     | 400                                                         |
-| ENQ12  | Criação        | Contador manual            | Negativo | Incluir `votes`                                                     | 400                                                         |
-| ENQ13  | Criação        | Estado manual              | Negativo | Incluir `status`                                                    | 400                                                         |
-| ENQ14a | Listagem       | Base vazia                 | Positivo | Consultar sem registros                                             | Lista vazia                                                 |
-| ENQ14b | Filtro         | Quatro estados             | Positivo | Preparar uma enquete por estado e filtrar cada valor                | Quatro no total e uma correspondente por filtro             |
-| ENQ15a | Consulta       | UUID inválido              | Negativo | Consultar `/polls/abc`                                              | 400                                                         |
-| ENQ15b | Filtro         | Estado inválido            | Negativo | Usar `status=abc`                                                   | 400                                                         |
-| ENQ15c | Recursos       | Enquete ausente            | Negativo | Consultar, editar e adicionar opção ao ID inexistente               | 404 nas três operações                                      |
-| ENQ16a | Edição         | Corpo inválido             | Negativo | Enviar corpo vazio, votos, estado, uma opção ou fim igual ao início | 400 em cada tentativa                                       |
-| ENQ16b | Edição         | Fuso horário               | Positivo | Reagendar para 03h em UTC+3                                         | Retorna 00h UTC na mesma data                               |
-| ENQ16c | Lote           | Opção em branco            | Negativo | Adicionar uma opção sem texto                                       | 400                                                         |
-| ENQ16d | Edição         | Substituição               | Positivo | Alterar pergunta e conjunto de opções                               | Nova pergunta e opção D com ID e zero votos                 |
-| ENQ16e | Lotes          | Inclusões sucessivas       | Positivo | Adicionar uma opção e depois duas                                   | 201 em ambos os lotes e seis opções na consulta             |
-| ENQ16f | Exclusão       | Duas enquetes              | Positivo | Excluir a primeira e consultar a segunda                            | 204 e segunda enquete intacta                               |
-| ENQ16g | Exclusão       | Repetição                  | Negativo | Excluir novamente o mesmo ID                                        | 404                                                         |
-| ENQ17  | Edição         | Enquete encerrada          | Negativo | Tentar adiar o início e incluir opção                               | 409 nas duas operações                                      |
-| ENQ18  | Edição         | Enquete aberta             | Negativo | Tentar adiar o início e incluir opção                               | 409 nas duas operações                                      |
-| ENQ19  | Transação      | Falha na gravação de opção | Negativo | Forçar erro no banco durante criação e edição                       | 500 nas duas operações e somente a enquete original intacta |
+| ID    | Funcionalidade | Cenário               | Tipo     | Descrição                                  | Resultado esperado                                          |
+| ----- | -------------- | --------------------- | -------- | ------------------------------------------ | ----------------------------------------------------------- |
+| ENQ01 | Criação        | Três opções           | Positivo | Criar e consultar pelo ID                  | 201, `NOT_STARTED`, três opções zeradas e consulta idêntica |
+| ENQ02 | Criação        | Cem opções            | Positivo | Criar e consultar um lote grande           | 201, `NOT_STARTED`, cem opções zeradas e consulta idêntica  |
+| ENQ03 | Pergunta       | Em branco             | Negativo | Enviar só espaço                           | 400                                                         |
+| ENQ04 | Pergunta       | Caractere nulo        | Negativo | Incluir `U+0000` no texto                  | 400                                                         |
+| ENQ05 | Pergunta       | Ausente               | Negativo | Omitir `question`                          | 400                                                         |
+| ENQ06 | Período        | Sem início            | Negativo | Omitir `startDate`                         | 400                                                         |
+| ENQ07 | Período        | Sem término           | Negativo | Omitir `endDate`                           | 400                                                         |
+| ENQ08 | Período        | Duração zero          | Negativo | Igualar início e fim                       | 400                                                         |
+| ENQ09 | Período        | Datas invertidas      | Negativo | Antecipar o fim para antes do início       | 400                                                         |
+| ENQ10 | Opções         | Abaixo do mínimo      | Negativo | Enviar duas opções                         | 400                                                         |
+| ENQ11 | Opções         | Texto vazio           | Negativo | Enviar terceira opção em branco            | 400                                                         |
+| ENQ12 | Criação        | Contador manual       | Negativo | Incluir `votes`                            | 400                                                         |
+| ENQ13 | Criação        | Estado manual         | Negativo | Incluir `status`                           | 400                                                         |
+| ENQ14 | Transação      | Falha durante criação | Negativo | Forçar rejeição de uma opção no PostgreSQL | 500 e nenhuma enquete persistida                            |
+
+### Consulta de enquete
+
+[src/polls/routes/get-poll.test.ts](src/polls/routes/get-poll.test.ts) · `npm run test:db -- src/polls/routes/get-poll.test.ts`
+
+| ID    | Funcionalidade | Cenário              | Tipo     | Descrição                                | Resultado esperado                                          |
+| ----- | -------------- | -------------------- | -------- | ---------------------------------------- | ----------------------------------------------------------- |
+| GET01 | Consulta       | Enquete em andamento | Positivo | Consultar a enquete após o primeiro voto | 200 com ID, pergunta, estado e opções com os votos corretos |
+| GET02 | Consulta       | UUID inválido        | Negativo | Consultar `/polls/abc`                   | 400                                                         |
+| GET03 | Consulta       | Enquete ausente      | Negativo | Consultar ID inexistente                 | 404                                                         |
+
+### Listagem e filtros
+
+[src/polls/routes/list-polls.test.ts](src/polls/routes/list-polls.test.ts) · `npm run test:db -- src/polls/routes/list-polls.test.ts`
+
+| ID    | Funcionalidade | Cenário         | Tipo     | Descrição                                            | Resultado esperado                        |
+| ----- | -------------- | --------------- | -------- | ---------------------------------------------------- | ----------------------------------------- |
+| LST01 | Listagem       | Base vazia      | Positivo | Consultar sem registros                              | Lista vazia                               |
+| LST02 | Filtro         | Quatro estados  | Positivo | Preparar uma enquete por estado e filtrar cada valor | Quatro no total e o ID correto por filtro |
+| LST03 | Filtro         | Estado inválido | Negativo | Usar `status=abc`                                    | 400                                       |
+
+### Edição de enquete
+
+[src/polls/routes/edit-poll.test.ts](src/polls/routes/edit-poll.test.ts) · `npm run test:db -- src/polls/routes/edit-poll.test.ts`
+
+| ID    | Funcionalidade | Cenário               | Tipo     | Descrição                                                           | Resultado esperado                                  |
+| ----- | -------------- | --------------------- | -------- | ------------------------------------------------------------------- | --------------------------------------------------- |
+| EDT01 | Edição         | Enquete ausente       | Negativo | Alterar pergunta em ID inexistente                                  | 404                                                 |
+| EDT02 | Edição         | Corpo inválido        | Negativo | Enviar corpo vazio, votos, estado, uma opção ou fim igual ao início | 400 em cada tentativa                               |
+| EDT03 | Edição         | Fuso horário          | Positivo | Reagendar para 03h em UTC+3                                         | Retorna 00h UTC na mesma data                       |
+| EDT04 | Edição         | Substituição          | Positivo | Alterar pergunta e opções                                           | 200 com a nova pergunta e três novas opções zeradas |
+| EDT05 | Edição         | Enquete encerrada     | Negativo | Tentar adiar o início                                               | 409                                                 |
+| EDT06 | Edição         | Enquete aberta        | Negativo | Tentar adiar o início                                               | 409                                                 |
+| EDT07 | Transação      | Falha na substituição | Negativo | Forçar rejeição de uma opção no banco                               | 500 e enquete original intacta                      |
+
+### Inclusão de opções
+
+[src/polls/routes/add-options.test.ts](src/polls/routes/add-options.test.ts) · `npm run test:db -- src/polls/routes/add-options.test.ts`
+
+| ID    | Funcionalidade | Cenário           | Tipo     | Descrição                         | Resultado esperado                                               |
+| ----- | -------------- | ----------------- | -------- | --------------------------------- | ---------------------------------------------------------------- |
+| OPT01 | Opções         | Enquete ausente   | Negativo | Adicionar opção a ID inexistente  | 404                                                              |
+| OPT02 | Opções         | Texto em branco   | Negativo | Adicionar opção sem conteúdo      | 400                                                              |
+| OPT03 | Opções         | Lotes sucessivos  | Positivo | Adicionar uma opção e depois duas | 201 em ambos os lotes e seis opções com as originais preservadas |
+| OPT04 | Opções         | Enquete encerrada | Negativo | Tentar incluir opção              | 409                                                              |
+| OPT05 | Opções         | Enquete aberta    | Negativo | Tentar incluir opção              | 409                                                              |
+
+### Exclusão de enquete
+
+[src/polls/routes/delete-poll.test.ts](src/polls/routes/delete-poll.test.ts) · `npm run test:db -- src/polls/routes/delete-poll.test.ts`
+
+| ID     | Funcionalidade | Cenário       | Tipo     | Descrição                                | Resultado esperado            |
+| ------ | -------------- | ------------- | -------- | ---------------------------------------- | ----------------------------- |
+| DEL01a | Exclusão       | Duas enquetes | Positivo | Excluir a primeira e consultar a segunda | 204 e segunda enquete intacta |
+| DEL01b | Exclusão       | Repetição     | Negativo | Excluir novamente o mesmo ID             | 404                           |
 
 ### Votação e idempotência
 
-[src/polls/vote.db.test.ts](src/polls/vote.db.test.ts) · `npx vitest run --config vitest.db.config.ts src/polls/vote.db.test.ts`
+[src/polls/routes/vote.test.ts](src/polls/routes/vote.test.ts) · `npm run test:db -- src/polls/routes/vote.test.ts`
 
 | ID     | Funcionalidade | Cenário                | Tipo     | Descrição                                            | Resultado esperado                      |
 | ------ | -------------- | ---------------------- | -------- | ---------------------------------------------------- | --------------------------------------- |
@@ -190,7 +243,7 @@ Em VOT01 a VOT04, a suíte também confere a sequência dos contadores retornado
 
 ### Exemplos do Swagger
 
-[src/polls/swagger.db.test.ts](src/polls/swagger.db.test.ts) · `npx vitest run --config vitest.db.config.ts src/polls/swagger.db.test.ts`
+[src/tests/swagger.db.test.ts](src/tests/swagger.db.test.ts) · `npm run test:db -- src/tests/swagger.db.test.ts`
 
 | ID     | Funcionalidade | Cenário          | Tipo     | Descrição                                        | Resultado esperado                             |
 | ------ | -------------- | ---------------- | -------- | ------------------------------------------------ | ---------------------------------------------- |
@@ -200,7 +253,7 @@ Em VOT01 a VOT04, a suíte também confere a sequência dos contadores retornado
 
 ### Placar em tempo real
 
-[src/polls/events.db.test.ts](src/polls/events.db.test.ts) · `npx vitest run --config vitest.db.config.ts src/polls/events.db.test.ts`
+[src/polls/routes/poll-events.test.ts](src/polls/routes/poll-events.test.ts) · `npm run test:db -- src/polls/routes/poll-events.test.ts`
 
 | ID     | Funcionalidade | Cenário             | Tipo     | Descrição                                           | Resultado esperado                                   |
 | ------ | -------------- | ------------------- | -------- | --------------------------------------------------- | ---------------------------------------------------- |

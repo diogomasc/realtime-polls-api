@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { useTestApi } from './api.test-helper.ts'
+import { useTestApi } from './use-test-api.ts'
 
 const { app } = useTestApi()
 

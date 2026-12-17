@@ -131,6 +131,8 @@ As chaves persistem sem expiração. Repetições não reproduzem a resposta ori
 
 O Fastify valida contratos Zod e publica o OpenAPI. Os módulos em [src/polls](src/polls) concentram regras, consultas, votação e SSE. O Drizzle executa as operações transacionais no PostgreSQL.
 
+Cada operação em [src/polls/routes](src/polls/routes) tem um teste ao lado, como `vote.ts` e `vote.test.ts`. As [factories](src/tests/factories) preparam os dados sem depender de outras rotas.
+
 ```mermaid
 flowchart TD
     A[Requisição de voto] --> B[Fastify e Zod]

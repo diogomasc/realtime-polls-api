@@ -1,5 +1,5 @@
 import { it, expect } from 'vitest'
-import { useTestDatabase } from './test-database.test-helper.ts'
+import { useTestDatabase } from '../../tests/use-test-database.ts'
 
 import { getTableConfig } from 'drizzle-orm/pg-core'
 import { polls, options, idempotencyKeys } from './schema.ts'

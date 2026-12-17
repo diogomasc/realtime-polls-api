@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { beforeAll, expect, it } from 'vitest'
-import { useTestApi } from './api.test-helper.ts'
-import { polls, options } from '../shared/database/schema.ts'
+import { useTestApi } from '../../tests/use-test-api.ts'
+import { makePoll } from '../../tests/factories/make-poll.ts'
 
 const { db, app } = useTestApi()
 let baseUrl: string
@@ -41,16 +41,10 @@ it('atualiza dois clientes após commit, isola enquetes e encerra o canal na exc
 }) => {
   const controller = new AbortController()
   onTestFinished(() => controller.abort())
-  const open = {
-    question: 'Qual?',
-    startDate: new Date(0),
-    endDate: new Date('2099-01-01'),
-  }
-  const [poll, other] = await db.insert(polls).values([open, open]).returning()
-  const [option, another] = await db
-    .insert(options)
-    .values([poll, other].map((row) => ({ pollId: row.id, text: 'A' })))
-    .returning()
+  const poll = await makePoll(db, 'STARTED')
+  const other = await makePoll(db, 'STARTED')
+  const [option] = poll.options
+  const [another] = other.options
   const first = await subscribe(poll.id, controller.signal)
   const second = await subscribe(poll.id, controller.signal)
   const isolated = await subscribe(other.id, controller.signal)
@@ -71,7 +65,7 @@ it('atualiza dois clientes após commit, isola enquetes e encerra o canal na exc
     expect(await read()).toMatchObject({
       pollId: poll.id,
       totalVotes: 1,
-      options: [{ id: option.id, votes: 1 }],
+      options: expect.arrayContaining([{ ...option, votes: 1 }]),
     })
   }
   expect((await vote('new')).statusCode).toBe(200)

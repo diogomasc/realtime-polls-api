@@ -3,7 +3,7 @@ import { Pool } from 'pg'
 import { afterAll, beforeAll, beforeEach } from 'vitest'
 import { drizzle } from 'drizzle-orm/node-postgres'
 import { migrate } from 'drizzle-orm/node-postgres/migrator'
-import { readEnv } from '../../env.ts'
+import { readEnv } from '../env.ts'
 
 export function useTestDatabase() {
   if (process.env.NODE_ENV !== 'test') {

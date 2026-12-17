@@ -1,5 +1,5 @@
 import { defineConfig } from 'vitest/config'
-import unitConfig from './vitest.config.ts'
+import unitConfig, { databaseTests } from './vitest.config.ts'
 import { parseEnv } from 'node:util'
 import { readFileSync } from 'node:fs'
 import { readEnv } from './src/env.ts'
@@ -9,7 +9,7 @@ const env = readEnv({ ...source, NODE_ENV: 'test' })
 
 export default defineConfig({
   test: {
-    include: ['src/**/*.test.ts'],
+    include: databaseTests,
     exclude: ['**/*.smoke.test.ts'],
     coverage: unitConfig.test?.coverage,
     env: { NODE_ENV: 'test', TEST_DATABASE_URL: env.DATABASE_URL },

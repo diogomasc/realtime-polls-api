@@ -17,10 +17,10 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
-    "test:db": "vitest run --config vitest.db.config.ts .db.test.ts",
-    "test:all": "vitest run --config vitest.db.config.ts --coverage",
+    "test:db": "vitest run --config vitest.db.config.ts",
+    "test:all": "vitest run --config vitest.all.config.ts --coverage",
     "test:smoke": "vitest run --config vitest.smoke.config.ts",
-    "test:shuffle": "vitest run --config vitest.db.config.ts --sequence.shuffle",
+    "test:shuffle": "vitest run --config vitest.all.config.ts --sequence.shuffle",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
     "db:studio": "drizzle-kit studio"
