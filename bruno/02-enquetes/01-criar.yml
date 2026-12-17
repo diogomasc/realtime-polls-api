@@ -1,0 +1,51 @@
+info:
+  name: '01 · Criar enquete agendada'
+  type: http
+  seq: 1
+
+http:
+  method: POST
+  url: '{{baseUrl}}/polls'
+  headers:
+    - name: Content-Type
+      value: 'application/json'
+  body:
+    type: json
+    data: |-
+      {
+        "question": "Qual linguagem você usa mais?",
+        "startDate": "2098-01-01T00:00:00.000Z",
+        "endDate": "2099-01-01T00:00:00.000Z",
+        "options": [
+          "TypeScript",
+          "Go",
+          "Python"
+        ]
+      }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        if (res.getStatus() === 201) {
+          const poll = res.getBody()
+          bru.setVar("pollId", poll.id)
+          bru.setVar("voteKey", "bruno-" + poll.id)
+        }
+    - type: tests
+      code: |-
+        test("201 | Criar enquete agendada", () => {
+          expect(res.getStatus()).to.equal(201)
+          const poll = res.getBody()
+          expect(poll.id).to.be.a("string")
+          expect(poll.status).to.equal("NOT_STARTED")
+          expect(poll.options.map(option => option.votes)).to.deep.equal([0, 0, 0])
+        })
+
+settings:
+  timeout: 10000
+  followRedirects: false
+
+docs: |-
+  O exemplo do Swagger começa com três opções. Guarda o UUID retornado em pollId e usa uma chave exclusiva desta execução para o voto.

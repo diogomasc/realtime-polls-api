@@ -1,0 +1,45 @@
+info:
+  name: '05 · Editar pergunta e abrir votação'
+  type: http
+  seq: 5
+
+http:
+  method: PATCH
+  url: '{{baseUrl}}/polls/{{pollId}}'
+  headers:
+    - name: Content-Type
+      value: 'application/json'
+  body:
+    type: json
+    data: |-
+      {
+        "question": "Qual linguagem você mais usa no trabalho?",
+        "startDate": "2020-01-01T00:00:00.000Z"
+      }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        if (res.getStatus() === 200) {
+          const options = res.getBody().options
+          bru.setVar("optionId", options.find(option => option.text === "TypeScript").id)
+          bru.setVar("otherOptionId", options.find(option => option.text === "Go").id)
+        }
+    - type: tests
+      code: |-
+        test("200 | Editar pergunta e abrir votação", () => {
+          expect(res.getStatus()).to.equal(200)
+          expect(res.getBody().status).to.equal("STARTED")
+          expect(res.getBody().question).to.equal("Qual linguagem você mais usa no trabalho?")
+          expect(bru.getVar("optionId")).to.be.a("string")
+          expect(bru.getVar("otherOptionId")).to.be.a("string")
+        })
+
+settings:
+  timeout: 10000
+  followRedirects: false
+
+docs: |-
+  Antecipa a abertura e captura os IDs de TypeScript e Go pelo texto, independentemente da ordem dos UUIDs.

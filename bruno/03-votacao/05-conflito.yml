@@ -1,0 +1,36 @@
+info:
+  name: '05 · Reutilizar a chave para outra opção'
+  type: http
+  seq: 5
+
+http:
+  method: POST
+  url: '{{baseUrl}}/polls/{{pollId}}/votes'
+  headers:
+    - name: Content-Type
+      value: 'application/json'
+    - name: Idempotency-Key
+      value: '{{voteKey}}'
+  body:
+    type: json
+    data: |-
+      {
+        "optionId": "{{otherOptionId}}"
+      }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("422 | Reutilizar a chave para outra opção", () => {
+          expect(res.getStatus()).to.equal(422)
+          expect(res.getBody().code).to.equal("IDEMPOTENCY_KEY_MISMATCH")
+        })
+
+settings:
+  timeout: 10000
+  followRedirects: false
+
+docs: |-
+  Mantém a chave anterior e troca a opção para Go. A operação deve ser rejeitada.

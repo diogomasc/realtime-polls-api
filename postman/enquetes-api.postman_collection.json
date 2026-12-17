@@ -1,0 +1,531 @@
+{
+  "info": {
+    "name": "Enquetes em tempo real",
+    "description": "Execute as quatro pastas em ordem, com uma iteração. O fluxo cria uma enquete local, registra um voto, verifica a idempotência e exclui a enquete. Acompanhe SSE separadamente com GET {{baseUrl}}/polls/{{pollId}}/events antes da exclusão.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://127.0.0.1:3333",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "01 · Saúde",
+      "item": [
+        {
+          "name": "Verificar disponibilidade",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/health",
+            "description": "Verifica se a API responde sem depender do PostgreSQL.",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 | Verificar disponibilidade\", () => {",
+                  "  pm.expect(pm.response.code).to.equal(200)",
+                  "  pm.expect(pm.response.json().status).to.equal(\"ok\")",
+                  "})"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Verificar conexão com o banco",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/ready",
+            "description": "Confirma a prontidão antes das operações de escrita. Se receber 503, verifique o serviço banco.",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 | Verificar conexão com o banco\", () => {",
+                  "  pm.expect(pm.response.code).to.equal(200)",
+                  "  pm.expect(pm.response.json().status).to.equal(\"ready\")",
+                  "})"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "02 · Enquetes e opções",
+      "item": [
+        {
+          "name": "Criar enquete agendada",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/polls",
+            "description": "O exemplo do Swagger começa com três opções. Guarda o UUID retornado em pollId e usa uma chave exclusiva desta execução para o voto.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"question\": \"Qual linguagem você usa mais?\",\n  \"startDate\": \"2098-01-01T00:00:00.000Z\",\n  \"endDate\": \"2099-01-01T00:00:00.000Z\",\n  \"options\": [\n    \"TypeScript\",\n    \"Go\",\n    \"Python\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 201) {",
+                  "  const poll = pm.response.json()",
+                  "  pm.collectionVariables.set(\"pollId\", poll.id)",
+                  "  pm.collectionVariables.set(\"voteKey\", \"bruno-\" + poll.id)",
+                  "}",
+                  "",
+                  "pm.test(\"201 | Criar enquete agendada\", () => {",
+                  "  pm.expect(pm.response.code).to.equal(201)",
+                  "  const poll = pm.response.json()",
+                  "  pm.expect(poll.id).to.be.a(\"string\")",
+                  "  pm.expect(poll.status).to.equal(\"NOT_STARTED\")",
+                  "  pm.expect(poll.options.map(option => option.votes)).to.deep.equal([0, 0, 0])",
+                  "})"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Listar enquetes",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/polls",
+            "description": "Confere a presença do registro criado, sem pressupor que o banco esteja vazio.",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 | Listar enquetes\", () => {",
+                  "  pm.expect(pm.response.code).to.equal(200)",
+                  "  pm.expect(pm.response.json().some(poll => poll.id === pm.collectionVariables.get(\"pollId\"))).to.equal(true)",
+                  "})"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Filtrar por estado",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/polls?status=NOT_STARTED",
+            "description": "Retorna apenas enquetes agendadas, incluindo a recém-criada.",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 | Filtrar por estado\", () => {",
+                  "  pm.expect(pm.response.code).to.equal(200)",
+                  "  const polls = pm.response.json()",
+                  "  pm.expect(polls.every(poll => poll.status === \"NOT_STARTED\")).to.equal(true)",
+                  "  pm.expect(polls.some(poll => poll.id === pm.collectionVariables.get(\"pollId\"))).to.equal(true)",
+                  "})"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Adicionar Rust às opções",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/polls/{{pollId}}/options",
+            "description": "Acrescenta uma alternativa antes da abertura da votação.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"options\": [\n    \"Rust\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"201 | Adicionar Rust às opções\", () => {",
+                  "  pm.expect(pm.response.code).to.equal(201)",
+                  "  pm.expect(pm.response.json().options.map(option => option.text)).to.have.members([\"Go\", \"Python\", \"TypeScript\", \"Rust\"])",
+                  "})"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Editar pergunta e abrir votação",
+          "request": {
+            "method": "PATCH",
+            "url": "{{baseUrl}}/polls/{{pollId}}",
+            "description": "Antecipa a abertura e captura os IDs de TypeScript e Go pelo texto, independentemente da ordem dos UUIDs.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"question\": \"Qual linguagem você mais usa no trabalho?\",\n  \"startDate\": \"2020-01-01T00:00:00.000Z\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "  const options = pm.response.json().options",
+                  "  pm.collectionVariables.set(\"optionId\", options.find(option => option.text === \"TypeScript\").id)",
+                  "  pm.collectionVariables.set(\"otherOptionId\", options.find(option => option.text === \"Go\").id)",
+                  "}",
+                  "",
+                  "pm.test(\"200 | Editar pergunta e abrir votação\", () => {",
+                  "  pm.expect(pm.response.code).to.equal(200)",
+                  "  pm.expect(pm.response.json().status).to.equal(\"STARTED\")",
+                  "  pm.expect(pm.response.json().question).to.equal(\"Qual linguagem você mais usa no trabalho?\")",
+                  "  pm.expect(pm.collectionVariables.get(\"optionId\")).to.be.a(\"string\")",
+                  "  pm.expect(pm.collectionVariables.get(\"otherOptionId\")).to.be.a(\"string\")",
+                  "})"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Recusar edição após a abertura",
+          "request": {
+            "method": "PATCH",
+            "url": "{{baseUrl}}/polls/{{pollId}}",
+            "description": "A alteração deve ser recusada mesmo antes do primeiro voto.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"question\": \"Alteração indevida\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"409 | Recusar edição após a abertura\", () => {",
+                  "  pm.expect(pm.response.code).to.equal(409)",
+                  "  pm.expect(pm.response.json().code).to.equal(\"POLL_ALREADY_STARTED\")",
+                  "})"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "03 · Votação e tempo real",
+      "item": [
+        {
+          "name": "Recusar voto sem chave",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/polls/{{pollId}}/votes",
+            "description": "Verifica a obrigatoriedade de Idempotency-Key.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"optionId\": \"{{optionId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"400 | Recusar voto sem chave\", () => {",
+                  "  pm.expect(pm.response.code).to.equal(400)",
+                  "  pm.expect(pm.response.json().code).to.equal(\"INVALID_REQUEST\")",
+                  "})"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Registrar voto em TypeScript",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/polls/{{pollId}}/votes",
+            "description": "Usa a chave gerada na criação. O primeiro voto deve incrementar apenas TypeScript.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{voteKey}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"optionId\": \"{{optionId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 | Registrar voto em TypeScript\", () => {",
+                  "  pm.expect(pm.response.code).to.equal(200)",
+                  "  pm.expect(pm.response.json()).to.deep.equal({",
+                  "    pollId: pm.collectionVariables.get(\"pollId\"),",
+                  "    optionId: pm.collectionVariables.get(\"optionId\"),",
+                  "    votes: 1",
+                  "  })",
+                  "})"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Repetir o mesmo voto",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/polls/{{pollId}}/votes",
+            "description": "Simula uma nova tentativa após timeout. A chave e o corpo são idênticos aos do voto confirmado.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{voteKey}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"optionId\": \"{{optionId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"409 | Repetir o mesmo voto\", () => {",
+                  "  pm.expect(pm.response.code).to.equal(409)",
+                  "  pm.expect(pm.response.json().code).to.equal(\"IDEMPOTENCY_KEY_ALREADY_PROCESSED\")",
+                  "})"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Reutilizar a chave para outra opção",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/polls/{{pollId}}/votes",
+            "description": "Mantém a chave anterior e troca a opção para Go. A operação deve ser rejeitada.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{voteKey}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"optionId\": \"{{otherOptionId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"422 | Reutilizar a chave para outra opção\", () => {",
+                  "  pm.expect(pm.response.code).to.equal(422)",
+                  "  pm.expect(pm.response.json().code).to.equal(\"IDEMPOTENCY_KEY_MISMATCH\")",
+                  "})"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Conferir o placar final",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/polls/{{pollId}}",
+            "description": "Confirma que os erros e as repetições não alteraram o total.",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 | Conferir o placar final\", () => {",
+                  "  pm.expect(pm.response.code).to.equal(200)",
+                  "  const poll = pm.response.json()",
+                  "  pm.expect(poll.status).to.equal(\"IN_PROGRESS\")",
+                  "  pm.expect(poll.options.find(option => option.id === pm.collectionVariables.get(\"optionId\")).votes).to.equal(1)",
+                  "  pm.expect(poll.options.reduce((sum, option) => sum + option.votes, 0)).to.equal(1)",
+                  "})"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "04 · Encerramento",
+      "item": [
+        {
+          "name": "Excluir a enquete criada",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/polls/{{pollId}}",
+            "description": "Remove a enquete identificada por pollId e suas opções. Execute após validar o placar.",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"204 | Excluir a enquete criada\", () => {",
+                  "  pm.expect(pm.response.code).to.equal(204)",
+                  "})"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Confirmar a exclusão",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/polls/{{pollId}}",
+            "description": "A consulta pelo identificador excluído deve retornar POLL_NOT_FOUND.",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"404 | Confirmar a exclusão\", () => {",
+                  "  pm.expect(pm.response.code).to.equal(404)",
+                  "  pm.expect(pm.response.json().code).to.equal(\"POLL_NOT_FOUND\")",
+                  "})"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

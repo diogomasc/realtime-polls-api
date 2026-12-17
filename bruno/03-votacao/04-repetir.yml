@@ -1,0 +1,36 @@
+info:
+  name: '04 · Repetir o mesmo voto'
+  type: http
+  seq: 4
+
+http:
+  method: POST
+  url: '{{baseUrl}}/polls/{{pollId}}/votes'
+  headers:
+    - name: Content-Type
+      value: 'application/json'
+    - name: Idempotency-Key
+      value: '{{voteKey}}'
+  body:
+    type: json
+    data: |-
+      {
+        "optionId": "{{optionId}}"
+      }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("409 | Repetir o mesmo voto", () => {
+          expect(res.getStatus()).to.equal(409)
+          expect(res.getBody().code).to.equal("IDEMPOTENCY_KEY_ALREADY_PROCESSED")
+        })
+
+settings:
+  timeout: 10000
+  followRedirects: false
+
+docs: |-
+  Simula uma nova tentativa após timeout. A chave e o corpo são idênticos aos do voto confirmado.

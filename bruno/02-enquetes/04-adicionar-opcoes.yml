@@ -1,0 +1,36 @@
+info:
+  name: '04 · Adicionar Rust às opções'
+  type: http
+  seq: 4
+
+http:
+  method: POST
+  url: '{{baseUrl}}/polls/{{pollId}}/options'
+  headers:
+    - name: Content-Type
+      value: 'application/json'
+  body:
+    type: json
+    data: |-
+      {
+        "options": [
+          "Rust"
+        ]
+      }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("201 | Adicionar Rust às opções", () => {
+          expect(res.getStatus()).to.equal(201)
+          expect(res.getBody().options.map(option => option.text)).to.have.members(["Go", "Python", "TypeScript", "Rust"])
+        })
+
+settings:
+  timeout: 10000
+  followRedirects: false
+
+docs: |-
+  Acrescenta uma alternativa antes da abertura da votação.

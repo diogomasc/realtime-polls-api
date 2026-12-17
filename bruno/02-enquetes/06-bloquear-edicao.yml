@@ -1,0 +1,34 @@
+info:
+  name: '06 · Recusar edição após a abertura'
+  type: http
+  seq: 6
+
+http:
+  method: PATCH
+  url: '{{baseUrl}}/polls/{{pollId}}'
+  headers:
+    - name: Content-Type
+      value: 'application/json'
+  body:
+    type: json
+    data: |-
+      {
+        "question": "Alteração indevida"
+      }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("409 | Recusar edição após a abertura", () => {
+          expect(res.getStatus()).to.equal(409)
+          expect(res.getBody().code).to.equal("POLL_ALREADY_STARTED")
+        })
+
+settings:
+  timeout: 10000
+  followRedirects: false
+
+docs: |-
+  A alteração deve ser recusada mesmo antes do primeiro voto.

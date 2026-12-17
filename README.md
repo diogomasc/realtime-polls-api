@@ -2,7 +2,7 @@
 
 API REST para criar enquetes de múltipla escolha, registrar votos e transmitir o placar por Server-Sent Events (SSE). O PostgreSQL mantém os contadores e impede que uma tentativa repetida registre o mesmo voto duas vezes.
 
-[Swagger UI](http://127.0.0.1:3333/docs/) · [OpenAPI](http://127.0.0.1:3333/docs/json) · [Exemplos HTTP](request.http) · [Suítes de testes](TESTES.md)
+[Swagger UI](http://127.0.0.1:3333/docs/) · [OpenAPI](http://127.0.0.1:3333/docs/json) · [Bruno](bruno) · [Postman](postman/enquetes-api.postman_collection.json) · [Exemplos HTTP](request.http) · [Suítes de testes](TESTES.md)
 
 ## Execução local
 
@@ -44,6 +44,12 @@ O Node reinicia a API ao salvar alterações. Use `Ctrl+C` para encerrar o proce
 | API Fastify 5                 | `127.0.0.1:3333`                  | `HOST`, `PORT` e `NODE_ENV` em `.env` |
 | PostgreSQL de desenvolvimento | `127.0.0.1:5433/enquete_api`      | `DATABASE_URL` em `.env`              |
 | PostgreSQL de testes          | `127.0.0.1:5434/enquete_api_test` | `TEST_DATABASE_URL` em `.env.test`    |
+
+## Coleções de API
+
+Com a API em execução, abra a pasta [bruno/](bruno) no Bruno e selecione **Local**, ou importe [enquetes-api.postman_collection.json](postman/enquetes-api.postman_collection.json) no Postman. Execute a coleção completa em ordem, com uma iteração.
+
+Os 15 testes HTTP criam uma enquete, verificam os filtros, abrem a votação, exercitam a idempotência e excluem a enquete criada. O Bruno inclui uma requisição SSE para acompanhamento manual. Consulte o [guia de execução](TESTES.md#coleções-http) para reproduzir o fluxo pela linha de comando.
 
 ## Testar pelo Swagger
 

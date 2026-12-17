@@ -1,0 +1,28 @@
+info:
+  name: '06 · Conferir o placar final'
+  type: http
+  seq: 6
+
+http:
+  method: GET
+  url: '{{baseUrl}}/polls/{{pollId}}'
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("200 | Conferir o placar final", () => {
+          expect(res.getStatus()).to.equal(200)
+          const poll = res.getBody()
+          expect(poll.status).to.equal("IN_PROGRESS")
+          expect(poll.options.find(option => option.id === bru.getVar("optionId")).votes).to.equal(1)
+          expect(poll.options.reduce((sum, option) => sum + option.votes, 0)).to.equal(1)
+        })
+
+settings:
+  timeout: 10000
+  followRedirects: false
+
+docs: |-
+  Confirma que os erros e as repetições não alteraram o total.

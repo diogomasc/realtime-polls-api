@@ -1,0 +1,24 @@
+info:
+  name: '01 · Excluir a enquete criada'
+  type: http
+  seq: 1
+
+http:
+  method: DELETE
+  url: '{{baseUrl}}/polls/{{pollId}}'
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("204 | Excluir a enquete criada", () => {
+          expect(res.getStatus()).to.equal(204)
+        })
+
+settings:
+  timeout: 10000
+  followRedirects: false
+
+docs: |-
+  Remove a enquete identificada por pollId e suas opções. Execute após validar o placar.

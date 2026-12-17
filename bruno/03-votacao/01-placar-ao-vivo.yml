@@ -1,0 +1,27 @@
+info:
+  name: '01 · Acompanhar o placar ao vivo'
+  type: http
+  seq: 1
+
+http:
+  method: GET
+  url: '{{baseUrl}}/polls/{{pollId}}/events'
+  headers:
+    - name: Accept
+      value: 'text/event-stream'
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: before-request
+      code: |-
+        if (req.getExecutionMode() !== "standalone") {
+          bru.runner.skipRequest()
+        }
+
+settings:
+  timeout: 0
+  followRedirects: false
+
+docs: |-
+  Uso manual. Após abrir a enquete, envie esta requisição e deixe a aba aberta. Vote em outra aba para receber poll.updated. A exclusão encerra o fluxo.

@@ -61,6 +61,45 @@ npm run test:db -- src/polls/routes/vote.test.ts -t "50 votos concorrentes"
 
 A primeira execução reproduz a ordem do CI. A segunda executa os arquivos em série. O filtro `-t` usa o nome do teste. Para encerrar só o banco temporário, execute `docker compose stop testes`.
 
+## Coleções HTTP
+
+As coleções exercitam a API em execução. Os resultados são independentes da contagem do Vitest. Use um ambiente local ou descartável. A execução grava dados e exclui a enquete criada ao final. A reserva de idempotência permanece no banco. Se interromper o fluxo, use a requisição de exclusão da própria coleção para remover a enquete pendente.
+
+1. Inicie o banco, aplique as migrações e execute `npm run dev` conforme o [README](README.md#execução-local).
+2. No Bruno, use **Open Collection** e escolha a pasta [bruno/](bruno) que contém `opencollection.yml`. Selecione **Local**. No Postman, use **Import** e selecione o [JSON da coleção](postman/enquetes-api.postman_collection.json).
+3. Confira `baseUrl`, por padrão `http://127.0.0.1:3333`. No Postman, evite variáveis de ambiente com o mesmo nome das variáveis da coleção.
+4. No **Collection Runner**, execute todas as pastas em ordem, uma vez, sem paralelismo. O resultado esperado é de 15 testes aprovados por cliente.
+
+| Pasta                     | Testes | Verificações                                                                                    |
+| ------------------------- | -----: | ----------------------------------------------------------------------------------------------- |
+| 01 · Saúde                |      2 | Disponibilidade e conexão com PostgreSQL                                                        |
+| 02 · Enquetes e opções    |      6 | Criação, listagem, filtro, inclusão de Rust, abertura e bloqueio de edição                      |
+| 03 · Votação e tempo real |      5 | Ausência de chave (400), voto (200), repetição (409), troca de opção (422) e placar com um voto |
+| 04 · Encerramento         |      2 | Exclusão (204) e confirmação de ausência (404)                                                  |
+
+A criação define `pollId` e `voteKey`. A abertura captura `optionId` e `otherOptionId` pelos textos TypeScript e Go. Cada execução usa uma nova chave, mantida nas tentativas do mesmo voto. Os códigos 4xx previstos são verificações de comportamento e contam como sucesso quando correspondem ao contrato.
+
+### Executar pelo terminal
+
+Em outro terminal, na raiz do projeto, escolha um dos comandos. O `npx` baixa a ferramenta na primeira execução.
+
+```powershell
+Push-Location bruno
+try {
+  npx --yes @usebruno/cli@4.4.0 run --env Local --bail
+} finally {
+  Pop-Location
+}
+```
+
+```powershell
+npx --yes newman@6 run postman/enquetes-api.postman_collection.json --bail
+```
+
+### Acompanhar SSE no Bruno
+
+O runner pula **Acompanhar o placar ao vivo** para evitar que a conexão aberta bloqueie a execução. Para observar o fluxo, execute manualmente as requisições da pasta 02 em ordem. Na pasta 03, abra o placar e mantenha a aba conectada. Em outra aba, envie **Registrar voto em TypeScript**. O evento `poll.updated` deve mudar de zero para um voto. Repetir a chamada não deve incrementar o placar. Finalize pela pasta 04.
+
 ## Matriz de cenários
 
 Cada ID identifica um teste do Vitest, incluindo cada entrada de `it.each`. Sufixos como `a` e `b` separam verificações do mesmo teste. **Positivo** indica uma operação válida ou uma garantia observada. **Negativo** indica uma rejeição ou falha esperada. Os resultados abaixo são critérios de aprovação.
