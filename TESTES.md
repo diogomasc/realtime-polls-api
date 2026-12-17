@@ -2,13 +2,13 @@
 
 [Voltar à API](README.md) · [Configuração sem banco](vitest.config.ts) · [Integração](vitest.db.config.ts) · [Smoke test](vitest.smoke.config.ts) · [CI](.github/workflows/ci.yml)
 
-O Vitest executa **53 testes locais** em nove arquivos. O smoke test é independente e exige uma API em execução.
+O Vitest executa **55 testes locais** em dez arquivos. O smoke test é independente e exige uma API em execução.
 
 | Suíte                          | Testes | Dependência                 | Comando              |
 | ------------------------------ | -----: | --------------------------- | -------------------- |
-| Ambiente, HTTP, logs e regras  |     22 | Node.js 24                  | `npm test`           |
-| Integração, concorrência e SSE |     31 | PostgreSQL de testes        | `npm run test:db`    |
-| Cobertura local completa       |     53 | PostgreSQL de testes        | `npm run test:all`   |
+| Ambiente, HTTP, logs e regras  |     23 | Node.js 24                  | `npm test`           |
+| Integração, concorrência e SSE |     32 | PostgreSQL de testes        | `npm run test:db`    |
+| Cobertura local completa       |     55 | PostgreSQL de testes        | `npm run test:all`   |
 | Verificação após implantação   |      1 | API e credencial de leitura | `npm run test:smoke` |
 
 ## Execução
@@ -81,12 +81,13 @@ Cada ID identifica um teste do Vitest, incluindo cada entrada de `it.each`. Sufi
 
 [src/app.test.ts](src/app.test.ts) · `npm test -- src/app.test.ts`
 
-| ID     | Funcionalidade | Cenário            | Tipo     | Descrição                             | Resultado esperado                                     |
-| ------ | -------------- | ------------------ | -------- | ------------------------------------- | ------------------------------------------------------ |
-| API01a | Saúde          | Banco indisponível | Positivo | Consultar `/health`                   | 200 e `ok` sem consultar o banco                       |
-| API01b | Prontidão      | Falha de conexão   | Negativo | Consultar `/ready` com falha simulada | 503 e `unavailable` sem detalhes internos              |
-| API02a | Prontidão      | Conexão disponível | Positivo | Simular verificação bem-sucedida      | 200 e `ready`                                          |
-| API02b | OpenAPI        | Contrato publicado | Positivo | Consultar `/docs/json`                | 200 com rotas, chave obrigatória e `text/event-stream` |
+| ID     | Funcionalidade | Cenário                | Tipo     | Descrição                                          | Resultado esperado                                                  |
+| ------ | -------------- | ---------------------- | -------- | -------------------------------------------------- | ------------------------------------------------------------------- |
+| API01a | Saúde          | Banco indisponível     | Positivo | Consultar `/health`                                | 200 e `ok` sem consultar o banco                                    |
+| API01b | Prontidão      | Falha de conexão       | Negativo | Consultar `/ready` com falha simulada              | 503 e `unavailable` sem detalhes internos                           |
+| API02a | Prontidão      | Conexão disponível     | Positivo | Simular verificação bem-sucedida                   | 200 e `ready`                                                       |
+| API02b | OpenAPI        | Contrato publicado     | Positivo | Consultar `/docs/json`                             | 200 com rotas, chave obrigatória e `text/event-stream`              |
+| API03  | Swagger UI     | Agrupamento e formatos | Positivo | Conferir título, tags, identificadores e respostas | Dez operações em cinco grupos, SSE separado de JSON e 204 sem corpo |
 
 ### Logs
 
@@ -186,6 +187,16 @@ Cada ID identifica um teste do Vitest, incluindo cada entrada de `it.each`. Sufi
 | VOT06b | Período        | Votação fechada        | Negativo | Votar antes da abertura ou após o término            | 409 nos dois casos e nenhuma reserva    |
 
 Em VOT01 a VOT04, a suíte também confere a sequência dos contadores retornados com HTTP 200, o estado `IN_PROGRESS` e o saldo zero das demais opções. Cada conflito deve retornar 409 com `IDEMPOTENCY_KEY_ALREADY_PROCESSED`.
+
+### Exemplos do Swagger
+
+[src/polls/swagger.db.test.ts](src/polls/swagger.db.test.ts) · `npx vitest run --config vitest.db.config.ts src/polls/swagger.db.test.ts`
+
+| ID     | Funcionalidade | Cenário          | Tipo     | Descrição                                        | Resultado esperado                             |
+| ------ | -------------- | ---------------- | -------- | ------------------------------------------------ | ---------------------------------------------- |
+| DOC01a | Exemplos       | Abertura         | Positivo | Usar os exemplos de criação, opções e edição     | 201 nas inclusões e estado STARTED após edição |
+| DOC01b | Votação        | Chave de exemplo | Positivo | Usar a chave publicada e o ID real da opção      | 200                                            |
+| DOC01c | Votação        | Reutilização     | Negativo | Repetir a chave com a mesma opção e depois outra | 409 e 422                                      |
 
 ### Placar em tempo real
 

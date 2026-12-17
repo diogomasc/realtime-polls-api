@@ -4,7 +4,8 @@ import { createServer } from './create-server.ts'
 const env = readEnv(process.env)
 const app = await createServer(env)
 try {
-  await app.listen({ host: env.HOST, port: env.PORT })
+  const address = await app.listen({ host: env.HOST, port: env.PORT })
+  app.log.info(`Swagger UI: ${address}/docs/`)
   for (const signal of ['SIGINT', 'SIGTERM']) {
     process.once(signal, async () => {
       await app.close()

@@ -45,6 +45,16 @@ O Node reinicia a API ao salvar alterações. Use `Ctrl+C` para encerrar o proce
 | PostgreSQL de desenvolvimento | `127.0.0.1:5433/enquete_api`      | `DATABASE_URL` em `.env`              |
 | PostgreSQL de testes          | `127.0.0.1:5434/enquete_api_test` | `TEST_DATABASE_URL` em `.env.test`    |
 
+## Testar pelo Swagger
+
+Abra o [Swagger UI](http://127.0.0.1:3333/docs/) e use **Try it out** e **Execute** nas operações abaixo. Os UUIDs nos exemplos são ilustrativos.
+
+1. Em **Enquetes**, execute `POST /polls` com o exemplo de criação. Copie o `id` retornado.
+2. Em **Opções**, informe esse `id` para acrescentar alternativas antes da abertura.
+3. Em **Enquetes**, execute `PATCH /polls/{id}` com o exemplo para abrir a votação. Copie o `id` de uma opção da resposta.
+4. Em **Votação**, use o ID da enquete no caminho e o da opção em `optionId`. Informe `Idempotency-Key` e vote. Repita a chamada para verificar o conflito 409.
+5. Consulte `GET /polls/{id}` para conferir o placar. Para o fluxo contínuo em **Tempo real**, use o comando `curl.exe` abaixo.
+
 ## Contrato HTTP
 
 | Método | Rota                 | Operação                                     | Sucesso |
