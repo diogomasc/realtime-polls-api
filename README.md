@@ -4,6 +4,8 @@ API REST para criar enquetes de múltipla escolha, registrar votos e transmitir 
 
 [Swagger UI](http://127.0.0.1:3333/docs/) · [OpenAPI](http://127.0.0.1:3333/docs/json) · [Bruno](bruno) · [Postman](postman/enquetes-api.postman_collection.json) · [Exemplos HTTP](request.http) · [Suítes de testes](TESTES.md)
 
+![Captura do Swagger da API de Enquetes](image.png)
+
 ## Execução local
 
 Use Node.js 24, npm e Docker Compose v2. Execute os comandos na raiz do projeto, em PowerShell. A API roda no host e o PostgreSQL 18 roda em contêiner.
